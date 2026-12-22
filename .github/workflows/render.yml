@@ -23,6 +23,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Auto-unzip project ZIP if uploaded directly
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE..."
+              unzip -o -q "$ZIP_FILE"
+            fi
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -94,6 +103,15 @@ jobs:
         chunk: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+      - name: Auto-unzip project ZIP if uploaded directly
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE..."
+              unzip -o -q "$ZIP_FILE"
+            fi
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -141,6 +159,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Auto-unzip project ZIP if uploaded directly
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE..."
+              unzip -o -q "$ZIP_FILE"
+            fi
+          fi
       - name: Install FFmpeg & numpy
         run: |
           sudo apt-get update -qq
