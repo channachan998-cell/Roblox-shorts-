@@ -1,26 +1,25 @@
-name: Render Ep 15 — Storyboard & Parallel 1080p Video
+name: Render Ep 15 — Voice-Synced 1080p Video & Storyboard
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Choose Storyboard (fast 2-3 min 25-shot grid) or FullVideo (5-chunk parallel 1080p MP4)"
+        description: "Choose FullVideo (auto voice-sync + 5-chunk parallel 1080p MP4) or Storyboard (fast 25-shot grid)"
         required: true
-        default: "Storyboard"
+        default: "FullVideo"
         type: choice
         options:
-          - Storyboard
           - FullVideo
+          - Storyboard
       scale:
         description: "Render scale for FullVideo (1 = full 1080x1920, 0.75 = faster 810x1440 upscaled)"
         required: false
         default: "1"
 
 jobs:
-  storyboard:
-    if: ${{ github.event.inputs.mode == 'Storyboard' }}
+  align_voice:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Auto-unzip project ZIP if uploaded directly
@@ -35,6 +34,59 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install FFmpeg & faster-whisper for exact Telugu voice sync
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install --no-cache-dir -q faster-whisper numpy
+      - name: Install npm packages (for build-video.ts)
+        run: npm install --no-audit --no-fund
+      - name: Run Telugu Whisper alignment & build synced final.json
+        run: |
+          python3 scripts/align_ep15_te.py projects/ep15-breaking-news public/audio/ep15_master_vo.mp3
+          npx tsx scripts/build-video.ts projects/ep15-breaking-news
+          python3 - << 'EOF'
+          import json
+          d = json.load(open("projects/ep15-breaking-news/final.json", encoding="utf-8"))
+          print(f"Synced final.json -> {len(d['shots']['shots'])} shots, {len(d['captions'])} Telugu captions, {sum(s['frames'] for s in d['shots']['shots'])} frames")
+          d.pop("audio", None)
+          json.dump(d, open("projects/ep15-breaking-news/final_muted.json", "w", encoding="utf-8"), ensure_ascii=False)
+          EOF
+      - name: Upload synced timeline artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ep15-synced-timeline
+          path: |
+            projects/ep15-breaking-news/final.json
+            projects/ep15-breaking-news/final_muted.json
+            projects/ep15-breaking-news/words.json
+            projects/ep15-breaking-news/story.json
+          retention-days: 3
+
+  storyboard:
+    if: ${{ github.event.inputs.mode == 'Storyboard' }}
+    needs: align_voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auto-unzip project ZIP if uploaded directly
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE..."
+              unzip -o -q "$ZIP_FILE"
+            fi
+          fi
+      - name: Download synced timeline
+        uses: actions/download-artifact@v4
+        with:
+          name: ep15-synced-timeline
+          path: projects/ep15-breaking-news
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - name: Install system deps (FFmpeg + Telugu fonts + Chrome libs)
         run: |
           sudo apt-get update -qq
@@ -43,14 +95,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Build timeline & render All 25 Shots Storyboard Contact Sheet
+      - name: Render All 25 Shots Storyboard Contact Sheet
         run: |
-          npx tsx scripts/build-video.ts projects/ep15-breaking-news
           python3 - << 'EOF'
           import json
-          d = json.load(open("projects/ep15-breaking-news/final.json"))
-          d.pop("audio", None)
-          json.dump(d, open("projects/ep15-breaking-news/final_muted.json", "w"), ensure_ascii=False)
+          d = json.load(open("projects/ep15-breaking-news/final_muted.json", encoding="utf-8"))
           shots = d["shots"]["shots"]
           cur = 0
           picked = []
@@ -93,11 +142,12 @@ jobs:
 
   render_chunk:
     if: ${{ github.event.inputs.mode == 'FullVideo' }}
+    needs: align_voice
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 5
       matrix:
         chunk: [0, 1, 2, 3, 4]
     steps:
@@ -111,6 +161,11 @@ jobs:
               unzip -o -q "$ZIP_FILE"
             fi
           fi
+      - name: Download synced timeline
+        uses: actions/download-artifact@v4
+        with:
+          name: ep15-synced-timeline
+          path: projects/ep15-breaking-news
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -122,14 +177,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Build timeline & render parallel chunk ${{ matrix.chunk }}
+      - name: Render parallel chunk ${{ matrix.chunk }}
         run: |
-          npx tsx scripts/build-video.ts projects/ep15-breaking-news
           python3 - << 'EOF'
           import json
-          d = json.load(open("projects/ep15-breaking-news/final.json"))
-          d.pop("audio", None)
-          json.dump(d, open("projects/ep15-breaking-news/final_muted.json", "w"), ensure_ascii=False)
+          d = json.load(open("projects/ep15-breaking-news/final_muted.json", encoding="utf-8"))
           total = sum(s["frames"] for s in d["shots"]["shots"])
           c = int("${{ matrix.chunk }}")
           n = 5
@@ -196,3 +248,4 @@ jobs:
           name: Ep15_LucklessBunny_Final_1080p
           path: out/Ep15_LucklessBunny_Final_1080p.mp4
           retention-days: 14
+          
