@@ -1,15 +1,15 @@
-name: Render v2.0 Rich Vibe 4-Shot Proof Grid
+name: Render v3.0 6-Point Golden Hour Tracking Proof (8s MP4 + Grid)
 
 on:
   workflow_dispatch:
 
 jobs:
-  proof_grid:
+  render_v3_proof:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Auto-unzip Proof ZIP
+      - name: Auto-unzip v3.0 Proof ZIP
         run: |
           if [ ! -f package.json ]; then
             ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install system deps
+      - name: Install system deps (FFmpeg + Telugu fonts + Chrome libs)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core python3-pil libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
@@ -29,43 +29,40 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Build & Render 4-Shot Rich Vibe v2.0 Proof Grid (2x2 High-Res)
+      - name: Build timeline & render 8s Moving MP4 + 3-Shot Preview Grid
         run: |
-          npx tsx scripts/build-video.ts projects/rich-vibe-test
+          npx tsx scripts/build-video.ts projects/v3-cinematic-proof
           python3 - << 'EOF'
           import json
-          d = json.load(open("projects/rich-vibe-test/final.json"))
+          d = json.load(open("projects/v3-cinematic-proof/final.json"))
           d.pop("audio", None)
-          json.dump(d, open("projects/rich-vibe-test/final_muted.json", "w"), ensure_ascii=False)
+          json.dump(d, open("projects/v3-cinematic-proof/final_muted.json", "w"), ensure_ascii=False)
           EOF
-          mkdir -p out/proof
-          npx remotion still Final out/proof/s1.png --props=projects/rich-vibe-test/final_muted.json --frame=15 --scale=0.65 --gl=swangle --log=error
-          npx remotion still Final out/proof/s2.png --props=projects/rich-vibe-test/final_muted.json --frame=45 --scale=0.65 --gl=swangle --log=error
-          npx remotion still Final out/proof/s3.png --props=projects/rich-vibe-test/final_muted.json --frame=75 --scale=0.65 --gl=swangle --log=error
-          npx remotion still Final out/proof/s4.png --props=projects/rich-vibe-test/final_muted.json --frame=105 --scale=0.65 --gl=swangle --log=error
+          mkdir -p out/v3
+          npx remotion render Final out/v3/raw_8s.mp4 \
+            --props=projects/v3-cinematic-proof/final_muted.json \
+            --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.67
+          ffmpeg -y -v error -i out/v3/raw_8s.mp4 -vf "scale=1080:1920:flags=lanczos" \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p out/v3_6Point_GoldenHour_Proof_1080p.mp4
+          npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.6 --gl=swangle --log=error
+          npx remotion still Final out/v3/s2.png --props=projects/v3-cinematic-proof/final_muted.json --frame=125 --scale=0.6 --gl=swangle --log=error
+          npx remotion still Final out/v3/s3.png --props=projects/v3-cinematic-proof/final_muted.json --frame=210 --scale=0.6 --gl=swangle --log=error
           python3 - << 'EOF'
-          from PIL import Image, ImageDraw
-          items = [
-            ("out/proof/s1.png", "01: RICH DAY VILLAGE (PBR + GLB Trees + Sky Dome)"),
-            ("out/proof/s2.png", "02: RICH DIWALI NIGHT (Warm Lanterns + Moon Sky)"),
-            ("out/proof/s3.png", "03: PRELOADED 3D GLB CREATURE BOSS (Demon King)"),
-            ("out/proof/s4.png", "04: RICH INTERIOR ROOM (Wood PBR + GLB Furniture)"),
-          ]
-          imgs = [(Image.open(p).convert("RGB"), lbl) for p, lbl in items]
-          w, h = imgs[0][0].size
-          grid = Image.new("RGB", (w * 2, h * 2), (10, 10, 14))
-          draw = ImageDraw.Draw(grid)
-          for idx, (im, lbl) in enumerate(imgs):
-              cx, cy = (idx % 2) * w, (idx // 2) * h
-              grid.paste(im, (cx, cy))
-              draw.rectangle([cx, cy + h - 42, cx + w, cy + h], fill=(0, 0, 0))
-              draw.text((cx + 12, cy + h - 30), lbl, fill=(255, 224, 51))
-          grid.save("out/rich-vibe-v2-proof.jpg", quality=94)
-          print("Saved 2x2 High-Res Proof Grid:", grid.size)
+          from PIL import Image
+          imgs = [Image.open(f"out/v3/s{i}.png").convert("RGB") for i in (1, 2, 3)]
+          w, h = imgs[0].size
+          grid = Image.new("RGB", (w * 3, h), (10, 10, 14))
+          for idx, im in enumerate(imgs):
+              grid.paste(im, (idx * w, 0))
+          grid.save("out/v3_6Point_Preview_Strip.jpg", quality=94)
+          print("Saved 3-shot strip:", grid.size)
           EOF
-      - name: Upload 4-Shot Proof Grid Artifact
+          ls -lh out/v3_6Point_GoldenHour_Proof_1080p.mp4 out/v3_6Point_Preview_Strip.jpg
+      - name: Upload v3.0 8s Video + Preview Strip Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rich-vibe-v2-proof
-          path: out/rich-vibe-v2-proof.jpg
+          name: v3-6point-golden-hour-proof
+          path: |
+            out/v3_6Point_GoldenHour_Proof_1080p.mp4
+            out/v3_6Point_Preview_Strip.jpg
           retention-days: 14
