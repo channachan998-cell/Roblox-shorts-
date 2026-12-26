@@ -1,28 +1,15 @@
-name: Render Ep 15 — Voice-Synced 1080p Video & Storyboard
+name: Render v2.0 Rich Vibe 4-Shot Proof Grid
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Choose FullVideo (auto voice-sync + 5-chunk parallel 1080p MP4) or Storyboard (fast 25-shot grid)"
-        required: true
-        default: "FullVideo"
-        type: choice
-        options:
-          - FullVideo
-          - Storyboard
-      scale:
-        description: "Render scale for FullVideo (1 = full 1080x1920, 0.75 = faster 810x1440 upscaled)"
-        required: false
-        default: "1"
 
 jobs:
-  align_voice:
+  proof_grid:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Auto-unzip project ZIP if uploaded directly
+      - name: Auto-unzip Proof ZIP
         run: |
           if [ ! -f package.json ]; then
             ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
@@ -34,60 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install FFmpeg & faster-whisper for exact Telugu voice sync
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-          pip install --no-cache-dir -q faster-whisper numpy
-      - name: Install npm packages (for build-video.ts)
-        run: npm install --no-audit --no-fund
-      - name: Run Telugu Whisper alignment & build synced final.json
-        run: |
-          python3 scripts/align_ep15_te.py projects/ep15-breaking-news public/audio/ep15_master_vo.mp3
-          npx tsx scripts/build-video.ts projects/ep15-breaking-news
-          python3 - << 'EOF'
-          import json
-          d = json.load(open("projects/ep15-breaking-news/final.json", encoding="utf-8"))
-          print(f"Synced final.json -> {len(d['shots']['shots'])} shots, {len(d['captions'])} Telugu captions, {sum(s['frames'] for s in d['shots']['shots'])} frames")
-          d.pop("audio", None)
-          json.dump(d, open("projects/ep15-breaking-news/final_muted.json", "w", encoding="utf-8"), ensure_ascii=False)
-          EOF
-      - name: Upload synced timeline artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ep15-synced-timeline
-          path: |
-            projects/ep15-breaking-news/final.json
-            projects/ep15-breaking-news/final_muted.json
-            projects/ep15-breaking-news/words.json
-            projects/ep15-breaking-news/story.json
-          retention-days: 3
-
-  storyboard:
-    if: ${{ github.event.inputs.mode == 'Storyboard' }}
-    needs: align_voice
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Auto-unzip project ZIP if uploaded directly
-        run: |
-          if [ ! -f package.json ]; then
-            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Unzipping $ZIP_FILE..."
-              unzip -o -q "$ZIP_FILE"
-            fi
-          fi
-      - name: Download synced timeline
-        uses: actions/download-artifact@v4
-        with:
-          name: ep15-synced-timeline
-          path: projects/ep15-breaking-news
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install system deps (FFmpeg + Telugu fonts + Chrome libs)
+      - name: Install system deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core python3-pil libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
@@ -95,157 +29,43 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Render All 25 Shots Storyboard Contact Sheet
+      - name: Build & Render 4-Shot Rich Vibe v2.0 Proof Grid (2x2 High-Res)
         run: |
+          npx tsx scripts/build-video.ts projects/rich-vibe-test
           python3 - << 'EOF'
           import json
-          d = json.load(open("projects/ep15-breaking-news/final_muted.json", encoding="utf-8"))
-          shots = d["shots"]["shots"]
-          cur = 0
-          picked = []
-          for idx, s in enumerate(shots):
-              picked.append((cur + s["frames"] // 2, f"{idx+1:02d}:{s['id'][:22]}"))
-              cur += s["frames"]
-          open("sb_frames.txt", "w").write("\n".join(f"{f} {lbl}" for f, lbl in picked) + "\n")
-          print(f"Prepared {len(picked)} storyboard frames.")
+          d = json.load(open("projects/rich-vibe-test/final.json"))
+          d.pop("audio", None)
+          json.dump(d, open("projects/rich-vibe-test/final_muted.json", "w"), ensure_ascii=False)
           EOF
-          mkdir -p out/sb
-          while read -r F LBL; do
-            [ -z "$F" ] && continue
-            npx remotion still Final "out/sb/f_${F}.png" \
-              --props=projects/ep15-breaking-news/final_muted.json \
-              --frame="$F" --scale=0.35 --gl=swangle --log=error
-          done < sb_frames.txt
+          mkdir -p out/proof
+          npx remotion still Final out/proof/s1.png --props=projects/rich-vibe-test/final_muted.json --frame=15 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/proof/s2.png --props=projects/rich-vibe-test/final_muted.json --frame=45 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/proof/s3.png --props=projects/rich-vibe-test/final_muted.json --frame=75 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/proof/s4.png --props=projects/rich-vibe-test/final_muted.json --frame=105 --scale=0.65 --gl=swangle --log=error
           python3 - << 'EOF'
           from PIL import Image, ImageDraw
-          rows = [l.strip().split(" ", 1) for l in open("sb_frames.txt") if l.strip()]
-          imgs = [(Image.open(f"out/sb/f_{f}.png").convert("RGB"), lbl) for f, lbl in rows]
+          items = [
+            ("out/proof/s1.png", "01: RICH DAY VILLAGE (PBR + GLB Trees + Sky Dome)"),
+            ("out/proof/s2.png", "02: RICH DIWALI NIGHT (Warm Lanterns + Moon Sky)"),
+            ("out/proof/s3.png", "03: PRELOADED 3D GLB CREATURE BOSS (Demon King)"),
+            ("out/proof/s4.png", "04: RICH INTERIOR ROOM (Wood PBR + GLB Furniture)"),
+          ]
+          imgs = [(Image.open(p).convert("RGB"), lbl) for p, lbl in items]
           w, h = imgs[0][0].size
-          cols = 5
-          nrows = (len(imgs) + cols - 1) // cols
-          grid = Image.new("RGB", (w * cols, h * nrows), (10, 10, 14))
+          grid = Image.new("RGB", (w * 2, h * 2), (10, 10, 14))
           draw = ImageDraw.Draw(grid)
           for idx, (im, lbl) in enumerate(imgs):
-              cx, cy = (idx % cols) * w, (idx // cols) * h
+              cx, cy = (idx % 2) * w, (idx // 2) * h
               grid.paste(im, (cx, cy))
-              draw.rectangle([cx, cy + h - 32, cx + w, cy + h], fill=(0, 0, 0))
-              draw.text((cx + 8, cy + h - 24), lbl, fill=(255, 224, 51))
-          grid.save("out/ep15-storyboard-25-shots.jpg", quality=92)
-          print("Saved Storyboard:", grid.size)
+              draw.rectangle([cx, cy + h - 42, cx + w, cy + h], fill=(0, 0, 0))
+              draw.text((cx + 12, cy + h - 30), lbl, fill=(255, 224, 51))
+          grid.save("out/rich-vibe-v2-proof.jpg", quality=94)
+          print("Saved 2x2 High-Res Proof Grid:", grid.size)
           EOF
-      - name: Upload Storyboard Artifact
+      - name: Upload 4-Shot Proof Grid Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ep15-storyboard-25-shots
-          path: out/ep15-storyboard-25-shots.jpg
+          name: rich-vibe-v2-proof
+          path: out/rich-vibe-v2-proof.jpg
           retention-days: 14
-
-  render_chunk:
-    if: ${{ github.event.inputs.mode == 'FullVideo' }}
-    needs: align_voice
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        chunk: [0, 1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v4
-      - name: Auto-unzip project ZIP if uploaded directly
-        run: |
-          if [ ! -f package.json ]; then
-            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Unzipping $ZIP_FILE..."
-              unzip -o -q "$ZIP_FILE"
-            fi
-          fi
-      - name: Download synced timeline
-        uses: actions/download-artifact@v4
-        with:
-          name: ep15-synced-timeline
-          path: projects/ep15-breaking-news
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install system deps (FFmpeg + Telugu fonts + Chrome libs)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
-      - name: Install npm packages & Remotion headless browser
-        run: |
-          npm install --no-audit --no-fund
-          npx remotion browser ensure
-      - name: Render parallel chunk ${{ matrix.chunk }}
-        run: |
-          python3 - << 'EOF'
-          import json
-          d = json.load(open("projects/ep15-breaking-news/final_muted.json", encoding="utf-8"))
-          total = sum(s["frames"] for s in d["shots"]["shots"])
-          c = int("${{ matrix.chunk }}")
-          n = 5
-          f0 = (total * c) // n
-          f1 = ((total * (c + 1)) // n) - 1
-          open("range.txt", "w").write(f"{f0}-{f1}")
-          print(f"Chunk {c}: frames {f0}-{f1} of {total}")
-          EOF
-          RANGE="$(cat range.txt)"
-          SCALE="${{ github.event.inputs.scale || '1' }}"
-          mkdir -p out
-          npx remotion render Final "out/chunk_${{ matrix.chunk }}.mp4" \
-            --props=projects/ep15-breaking-news/final_muted.json \
-            --frames="$RANGE" --muted --gl=swangle --concurrency=2 --crf=18 --scale="$SCALE"
-      - name: Upload chunk ${{ matrix.chunk }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: chunk-${{ matrix.chunk }}
-          path: out/chunk_${{ matrix.chunk }}.mp4
-          retention-days: 1
-
-  stitch_final:
-    if: ${{ github.event.inputs.mode == 'FullVideo' }}
-    needs: render_chunk
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: Auto-unzip project ZIP if uploaded directly
-        run: |
-          if [ ! -f package.json ]; then
-            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Unzipping $ZIP_FILE..."
-              unzip -o -q "$ZIP_FILE"
-            fi
-          fi
-      - name: Install FFmpeg
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-      - name: Download all 5 rendered chunks
-        uses: actions/download-artifact@v4
-        with:
-          path: chunks
-      - name: Stitch 5 chunks & mux locked Ep 15 Master Audio
-        run: |
-          mkdir -p out
-          printf "file '%s'\n" \
-            "$PWD/chunks/chunk-0/chunk_0.mp4" \
-            "$PWD/chunks/chunk-1/chunk_1.mp4" \
-            "$PWD/chunks/chunk-2/chunk_2.mp4" \
-            "$PWD/chunks/chunk-3/chunk_3.mp4" \
-            "$PWD/chunks/chunk-4/chunk_4.mp4" > concat.txt
-          ffmpeg -y -f concat -safe 0 -i concat.txt -i public/audio/ep15_final_mix.mp3 \
-            -vf "scale=1080:1920:flags=lanczos" \
-            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
-            -c:a aac -b:a 192k -shortest \
-            out/Ep15_LucklessBunny_Final_1080p.mp4
-          ls -lh out/Ep15_LucklessBunny_Final_1080p.mp4
-      - name: Upload Final 1080p MP4 Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ep15_LucklessBunny_Final_1080p
-          path: out/Ep15_LucklessBunny_Final_1080p.mp4
-          retention-days: 14
-          
