@@ -41,7 +41,7 @@ jobs:
           mkdir -p out/v3
           npx remotion render Final out/v3/raw_8s.mp4 \
             --props=projects/v3-cinematic-proof/final_muted.json \
-            --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.67
+            --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.75
           ffmpeg -y -v error -i out/v3/raw_8s.mp4 -vf "scale=1080:1920:flags=lanczos" \
             -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p out/v3_6Point_GoldenHour_Proof_1080p.mp4
           npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.6 --gl=swangle --log=error
