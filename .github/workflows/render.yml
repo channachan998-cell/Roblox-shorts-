@@ -1,35 +1,42 @@
-name: Render v3.0 6-Point Golden Hour Tracking Proof (8s MP4 + Grid)
+name: Render v3.0 6-Point Golden Hour Proof (Fast Parallel)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "PreviewStrip (1.5 mins - 3 High-Res Stills) or FullVideo8s (8 mins - 3-chunk Parallel 1080p MP4)"
+        required: true
+        default: "FullVideo8s"
+        type: choice
+        options:
+          - FullVideo8s
+          - PreviewStrip
 
 jobs:
-  render_v3_proof:
+  preview_strip:
+    if: ${{ github.event.inputs.mode == 'PreviewStrip' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Auto-unzip v3.0 Proof ZIP
         run: |
           if [ ! -f package.json ]; then
             ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Unzipping $ZIP_FILE..."
-              unzip -o -q "$ZIP_FILE"
-            fi
+            [ -n "$ZIP_FILE" ] && unzip -o -q "$ZIP_FILE"
           fi
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install system deps (FFmpeg + Telugu fonts + Chrome libs)
+      - name: Install system deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core python3-pil libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
-      - name: Install npm packages & Remotion headless browser
+      - name: Install npm packages & browser
         run: |
           npm install --no-audit --no-fund
           npx remotion browser ensure
-      - name: Build timeline & render 8s Moving MP4 + 3-Shot Preview Grid
+      - name: Render 3-Shot High-Res Strip (90 sec)
         run: |
           npx tsx scripts/build-video.ts projects/v3-cinematic-proof
           python3 - << 'EOF'
@@ -39,14 +46,9 @@ jobs:
           json.dump(d, open("projects/v3-cinematic-proof/final_muted.json", "w"), ensure_ascii=False)
           EOF
           mkdir -p out/v3
-          npx remotion render Final out/v3/raw_8s.mp4 \
-            --props=projects/v3-cinematic-proof/final_muted.json \
-            --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.75
-          ffmpeg -y -v error -i out/v3/raw_8s.mp4 -vf "scale=1080:1920:flags=lanczos" \
-            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p out/v3_6Point_GoldenHour_Proof_1080p.mp4
-          npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.6 --gl=swangle --log=error
-          npx remotion still Final out/v3/s2.png --props=projects/v3-cinematic-proof/final_muted.json --frame=125 --scale=0.6 --gl=swangle --log=error
-          npx remotion still Final out/v3/s3.png --props=projects/v3-cinematic-proof/final_muted.json --frame=210 --scale=0.6 --gl=swangle --log=error
+          npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/v3/s2.png --props=projects/v3-cinematic-proof/final_muted.json --frame=125 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/v3/s3.png --props=projects/v3-cinematic-proof/final_muted.json --frame=210 --scale=0.65 --gl=swangle --log=error
           python3 - << 'EOF'
           from PIL import Image
           imgs = [Image.open(f"out/v3/s{i}.png").convert("RGB") for i in (1, 2, 3)]
@@ -55,14 +57,86 @@ jobs:
           for idx, im in enumerate(imgs):
               grid.paste(im, (idx * w, 0))
           grid.save("out/v3_6Point_Preview_Strip.jpg", quality=94)
-          print("Saved 3-shot strip:", grid.size)
           EOF
-          ls -lh out/v3_6Point_GoldenHour_Proof_1080p.mp4 out/v3_6Point_Preview_Strip.jpg
-      - name: Upload v3.0 8s Video + Preview Strip Artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: v3-6point-golden-hour-proof
-          path: |
-            out/v3_6Point_GoldenHour_Proof_1080p.mp4
-            out/v3_6Point_Preview_Strip.jpg
+          name: v3-6point-preview-strip
+          path: out/v3_6Point_Preview_Strip.jpg
+          retention-days: 14
+
+  render_chunk:
+    if: ${{ github.event.inputs.mode == 'FullVideo8s' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        chunk: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auto-unzip v3.0 Proof ZIP
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+            [ -n "$ZIP_FILE" ] && unzip -o -q "$ZIP_FILE"
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
+      - name: Install npm packages & browser
+        run: |
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Render parallel chunk ${{ matrix.chunk }} (80 frames)
+        run: |
+          npx tsx scripts/build-video.ts projects/v3-cinematic-proof
+          python3 - << 'EOF'
+          import json
+          d = json.load(open("projects/v3-cinematic-proof/final.json"))
+          d.pop("audio", None)
+          json.dump(d, open("projects/v3-cinematic-proof/final_muted.json", "w"), ensure_ascii=False)
+          EOF
+          C=${{ matrix.chunk }}
+          F0=$((C * 80))
+          F1=$((F0 + 79))
+          mkdir -p out
+          npx remotion render Final "out/chunk_${C}.mp4" \
+            --props=projects/v3-cinematic-proof/final_muted.json \
+            --frames="${F0}-${F1}" --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.75
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-chunk-${{ matrix.chunk }}
+          path: out/chunk_${{ matrix.chunk }}.mp4
+          retention-days: 1
+
+  stitch_video:
+    if: ${{ github.event.inputs.mode == 'FullVideo8s' }}
+    needs: render_chunk
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          path: chunks
+      - name: Stitch 3 parallel chunks to 1080p MP4
+        run: |
+          mkdir -p out
+          printf "file '%s'\n" \
+            "$PWD/chunks/v3-chunk-0/chunk_0.mp4" \
+            "$PWD/chunks/v3-chunk-1/chunk_1.mp4" \
+            "$PWD/chunks/v3-chunk-2/chunk_2.mp4" > concat.txt
+          ffmpeg -y -f concat -safe 0 -i concat.txt -vf "scale=1080:1920:flags=lanczos" \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p out/v3_6Point_GoldenHour_Proof_1080p.mp4
+          ls -lh out/v3_6Point_GoldenHour_Proof_1080p.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-6point-golden-hour-mp4
+          path: out/v3_6Point_GoldenHour_Proof_1080p.mp4
           retention-days: 14
