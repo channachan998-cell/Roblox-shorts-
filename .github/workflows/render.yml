@@ -46,9 +46,9 @@ jobs:
           json.dump(d, open("projects/v3-cinematic-proof/final_muted.json", "w"), ensure_ascii=False)
           EOF
           mkdir -p out/v3
-          npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.65 --gl=swangle --log=error
-          npx remotion still Final out/v3/s2.png --props=projects/v3-cinematic-proof/final_muted.json --frame=125 --scale=0.65 --gl=swangle --log=error
-          npx remotion still Final out/v3/s3.png --props=projects/v3-cinematic-proof/final_muted.json --frame=210 --scale=0.65 --gl=swangle --log=error
+          npx remotion still Final out/v3/s1.png --props=projects/v3-cinematic-proof/final_muted.json --frame=45 --scale=0.65 --gl=swangle --timeout=120000 --log=error
+          npx remotion still Final out/v3/s2.png --props=projects/v3-cinematic-proof/final_muted.json --frame=125 --scale=0.65 --gl=swangle --timeout=120000 --log=error
+          npx remotion still Final out/v3/s3.png --props=projects/v3-cinematic-proof/final_muted.json --frame=210 --scale=0.65 --gl=swangle --timeout=120000 --log=error
           python3 - << 'EOF'
           from PIL import Image
           imgs = [Image.open(f"out/v3/s{i}.png").convert("RGB") for i in (1, 2, 3)]
@@ -107,7 +107,7 @@ jobs:
           mkdir -p out
           npx remotion render Final "out/chunk_${C}.mp4" \
             --props=projects/v3-cinematic-proof/final_muted.json \
-            --frames="${F0}-${F1}" --muted --gl=swangle --concurrency=2 --crf=18 --scale=0.75
+            --frames="${F0}-${F1}" --muted --gl=swangle --concurrency=1 --timeout=120000 --crf=18 --scale=0.75
       - uses: actions/upload-artifact@v4
         with:
           name: v3-chunk-${{ matrix.chunk }}
