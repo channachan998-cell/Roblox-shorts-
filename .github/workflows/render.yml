@@ -89,10 +89,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install deps + Chromium libs
+      - name: Install deps + Telugu fonts
         run: |
           npm ci --prefer-offline --no-audit || npm install --no-audit
-          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-lohit-telugu fonts-noto-core ffmpeg python3-pil
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-telu ffmpeg python3-pil || sudo apt-get install -y -qq fonts-noto-core ffmpeg python3-pil
+          fc-cache -f
       - name: Render 14 Key Proof Stills + Contact Sheet
         run: |
           mkdir -p out/stills
@@ -166,7 +168,9 @@ jobs:
       - name: Install deps & Telugu fonts
         run: |
           npm ci --prefer-offline --no-audit || npm install --no-audit
-          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-lohit-telugu fonts-noto-core
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-telu || sudo apt-get install -y -qq fonts-noto-core
+          fc-cache -f
       - name: Render chunk ${{ matrix.chunk }}
         run: |
           mkdir -p out
@@ -218,4 +222,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Ep16-LucklessBunny-Final-MP4
-          path: out/Ep16_LucklessBunny_Final.mp4
+          path: out/Ep16_LucklessBunny-Final.mp4
