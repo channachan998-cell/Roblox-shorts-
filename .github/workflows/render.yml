@@ -12,7 +12,7 @@ on:
           - Storyboard
           - FullVideo
       scale:
-        description: "Render scale (0.75 = fast HD 810x1440, 1 = full 1080x1920)"
+        description: "Render scale (0.75 = fast HD, 1 = native 1080x1920)"
         required: true
         default: "0.75"
         type: choice
@@ -89,12 +89,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install deps + Telugu fonts
+      - name: Install system deps (FFmpeg + Telugu fonts + Chrome WebGL libs)
         run: |
           npm ci --prefer-offline --no-audit || npm install --no-audit
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-core fonts-telu ffmpeg python3-pil || sudo apt-get install -y -qq fonts-noto-core ffmpeg python3-pil
+          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core python3-pil libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
           fc-cache -f
+          npx remotion browser ensure
       - name: Render 14 Key Proof Stills + Contact Sheet
         run: |
           mkdir -p out/stills
@@ -116,7 +117,7 @@ jobs:
             ID=$(echo $row | cut -d: -f3)
             npx remotion still src/index.ts Final "out/stills/${IDX}_${ID}.png" \
               --props=projects/ep16-future-self/final.json \
-              --frame=$FRM --scale=0.5 --gl=swiftshader --timeout=120000
+              --frame=$FRM --scale=0.5 --gl=swangle --timeout=120000 --log=error
           done
           python3 - << 'PY'
           import glob, math
@@ -165,12 +166,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install deps & Telugu fonts
+      - name: Install system deps (FFmpeg + Telugu fonts + Chrome WebGL libs)
         run: |
           npm ci --prefer-offline --no-audit || npm install --no-audit
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-noto-core fonts-telu || sudo apt-get install -y -qq fonts-noto-core
+          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
           fc-cache -f
+          npx remotion browser ensure
       - name: Render chunk ${{ matrix.chunk }}
         run: |
           mkdir -p out
@@ -186,7 +188,8 @@ jobs:
             --frames=${START}-${END} \
             --scale=${{ github.event.inputs.scale }} \
             --concurrency=1 \
-            --gl=swiftshader \
+            --gl=swangle \
+            --crf=18 \
             --timeout=120000 \
             --muted
       - uses: actions/upload-artifact@v4
@@ -211,15 +214,17 @@ jobs:
           pattern: ep16-chunk-*
           path: out/chunks
           merge-multiple: true
-      - name: Merge 6 chunks + 100% Copyright-Free Mixed Audio
+      - name: Merge 6 chunks + 100% Copyright-Free Mixed Audio (1080x1920)
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           for i in 0 1 2 3 4 5; do
             echo "file '$(pwd)/out/chunks/chunk_${i}.mp4'" >> out/list.txt
           done
           ffmpeg -y -f concat -safe 0 -i out/list.txt -c copy out/video_only.mp4
           ffmpeg -y -i out/video_only.mp4 -i public/audio/ep16_mixed_audio.mp3 \
-            -c:v copy -c:a aac -b:a 128k -shortest out/Ep16_LucklessBunny_Final.mp4
+            -vf "scale=1080:1920:flags=lanczos" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
+            -c:a aac -b:a 128k -shortest out/Ep16_LucklessBunny_Final.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: Ep16-LucklessBunny-Final-MP4
-          path: out/Ep16_LucklessBunny-Final.mp4
+          path: out/Ep16_LucklessBunny_Final.mp4
