@@ -1,230 +1,136 @@
-name: Render Ep 16 (Rich Vibe + VFX)
+name: Render Ep17 Miniature Diorama
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run Storyboard (2 min visual check) FIRST, then FullVideo (6 parallel chunks)"
+        description: "Run Storyboard check first, then FullVideo"
         required: true
         default: "Storyboard"
         type: choice
         options:
           - Storyboard
           - FullVideo
-      scale:
-        description: "Render scale (0.75 = fast HD, 1 = native 1080x1920)"
-        required: true
-        default: "0.75"
-        type: choice
-        options:
-          - "0.75"
-          - "1"
 
 jobs:
-  prep_and_align:
-    runs-on: ubuntu-latest
-    outputs:
-      total_frames: ${{ steps.meta.outputs.total_frames }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Auto-unzip Ep16 ZIP if uploaded as ZIP
-        run: |
-          ZIP=$(ls -t Ep16_BlockyStudio*.zip 2>/dev/null | head -n 1)
-          if [ -n "$ZIP" ]; then
-            unzip -o "$ZIP" -d .
-          fi
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Node + Whisper deps
-        run: |
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          pip install -q faster-whisper
-
-      - name: Telugu Whisper Word-Level Auto-Sync
-        run: python3 scripts/align_ep16_te.py
-
-      - name: Build final.json timeline
-        run: npx tsx scripts/build-video.ts projects/ep16-future-self
-
-      - name: Read total frames
-        id: meta
-        run: |
-          TOTAL=$(node -e 'const d=require("./projects/ep16-future-self/final.json"); console.log(d.shots.shots.reduce((a,s)=>a+s.frames,0))')
-          echo "total_frames=$TOTAL" >> $GITHUB_OUTPUT
-          echo "Total frames: $TOTAL"
-
-      - name: Upload synced project artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: ep16-synced-meta
-          path: |
-            projects/ep16-future-self/story.json
-            projects/ep16-future-self/words.json
-            projects/ep16-future-self/final.json
-
   storyboard:
-    needs: prep_and_align
     if: github.event.inputs.mode == 'Storyboard'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Auto-unzip Ep16 ZIP
+
+      - name: Auto-unzip latest Ep17 ZIP
         run: |
-          ZIP=$(ls -t Ep16_BlockyStudio*.zip 2>/dev/null | head -n 1)
+          ZIP=$(ls -t Ep17_MiniatureDiorama*.zip 2>/dev/null | head -n 1)
           if [ -n "$ZIP" ]; then
+            echo "Unzipping $ZIP"
             unzip -o "$ZIP" -d .
           fi
-      - uses: actions/download-artifact@v4
-        with:
-          name: ep16-synced-meta
-          path: projects/ep16-future-self/
+
+      - name: Install Telugu font & Chromium deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-lohit-telu ffmpeg
+          fc-cache -fv
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install system deps (FFmpeg + Telugu fonts + Chrome WebGL libs)
+          cache: npm
+
+      - name: Install deps & build Ep17 spec
         run: |
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core python3-pil libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
-          fc-cache -f
-          npx remotion browser ensure
-      - name: Render 14 Key Proof Stills + Contact Sheet
-        run: |
-          mkdir -p out/stills
-          node -e '
-            const fs = require("fs");
-            const d = JSON.parse(fs.readFileSync("projects/ep16-future-self/final.json","utf8"));
-            let cur = 0;
-            const picks = [0,1,2,4,7,9,11,16,20,25,28,29,30,33];
-            const frames = [];
-            d.shots.shots.forEach((s, idx) => {
-              if (picks.includes(idx)) frames.push({idx, id: s.id, f: cur + Math.min(18, Math.floor(s.frames/2))});
-              cur += s.frames;
-            });
-            fs.writeFileSync("out/picks.json", JSON.stringify(frames));
-          '
-          for row in $(node -e 'const a=require("./out/picks.json"); a.forEach(x=>console.log(x.idx+":"+x.f+":"+x.id))'); do
-            IDX=$(echo $row | cut -d: -f1)
-            FRM=$(echo $row | cut -d: -f2)
-            ID=$(echo $row | cut -d: -f3)
-            npx remotion still src/index.ts Final "out/stills/${IDX}_${ID}.png" \
-              --props=projects/ep16-future-self/final.json \
-              --frame=$FRM --scale=0.5 --gl=swangle --timeout=120000 --log=error
-          done
-          python3 - << 'PY'
-          import glob, math
-          from PIL import Image, ImageDraw
-          imgs = sorted(glob.glob("out/stills/*.png"), key=lambda p: int(p.split("/")[-1].split("_")[0]))
-          w, h = 270, 480
-          cols = 4
-          rows = math.ceil(len(imgs) / cols)
-          sheet = Image.new("RGB", (cols * w, rows * h), (12, 12, 18))
-          draw = ImageDraw.Draw(sheet)
-          for i, p in enumerate(imgs):
-            im = Image.open(p).resize((w, h))
-            x, y = (i % cols) * w, (i // cols) * h
-            sheet.paste(im, (x, y))
-            draw.rectangle([x, y, x + w, y + 22], fill=(0, 0, 0))
-            draw.text((x + 6, y + 4), p.split("/")[-1].replace(".png", ""), fill=(255, 255, 0))
-          sheet.save("out/Ep16_Storyboard_Grid.jpg", quality=90)
-          PY
+          npm ci
+          python3 scripts/align_ep17_te.py
+          npx tsx scripts/build-video.ts projects/ep17-jathara-doll
+
+      - name: Render 12-frame Ep17 Storyboard Proof
+        run: node scripts/render_ep17_storyboard.mjs
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Ep16-Storyboard-Preview
-          path: |
-            out/Ep16_Storyboard_Grid.jpg
-            out/stills/*.png
+          name: Ep17_Storyboard_Proof
+          path: out/ep17_storyboard.png
 
-  render_chunk:
-    needs: prep_and_align
+  render_chunks:
     if: github.event.inputs.mode == 'FullVideo'
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5]
+        include:
+          - chunk: 0
+            range: "0-700"
+          - chunk: 1
+            range: "701-1401"
+          - chunk: 2
+            range: "1402-2102"
+          - chunk: 3
+            range: "2103-2803"
+          - chunk: 4
+            range: "2804-3504"
+          - chunk: 5
+            range: "3505-4205"
     steps:
       - uses: actions/checkout@v4
-      - name: Auto-unzip Ep16 ZIP
+
+      - name: Auto-unzip latest Ep17 ZIP
         run: |
-          ZIP=$(ls -t Ep16_BlockyStudio*.zip 2>/dev/null | head -n 1)
+          ZIP=$(ls -t Ep17_MiniatureDiorama*.zip 2>/dev/null | head -n 1)
           if [ -n "$ZIP" ]; then
             unzip -o "$ZIP" -d .
           fi
-      - uses: actions/download-artifact@v4
-        with:
-          name: ep16-synced-meta
-          path: projects/ep16-future-self/
+
+      - name: Install Telugu font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-lohit-telu
+          fc-cache -fv
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install system deps (FFmpeg + Telugu fonts + Chrome WebGL libs)
+          cache: npm
+
+      - name: Install deps & build Ep17 spec
         run: |
-          npm ci --prefer-offline --no-audit || npm install --no-audit
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-lohit-telu fonts-noto-core libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
-          fc-cache -f
-          npx remotion browser ensure
+          npm ci
+          python3 scripts/align_ep17_te.py
+          npx tsx scripts/build-video.ts projects/ep17-jathara-doll
+
       - name: Render chunk ${{ matrix.chunk }}
         run: |
           mkdir -p out
-          TOTAL=${{ needs.prep_and_align.outputs.total_frames }}
-          CHUNK=${{ matrix.chunk }}
-          PER=$(( (TOTAL + 5) / 6 ))
-          START=$(( CHUNK * PER ))
-          END=$(( START + PER - 1 ))
-          if [ $END -ge $TOTAL ]; then END=$(( TOTAL - 1 )); fi
-          echo "Rendering frames $START-$END / $TOTAL"
-          npx remotion render src/index.ts Final "out/chunk_${CHUNK}.mp4" \
-            --props=projects/ep16-future-self/final.json \
-            --frames=${START}-${END} \
-            --scale=${{ github.event.inputs.scale }} \
-            --concurrency=1 \
+          npx remotion render src/index.ts Final out/chunk_${{ matrix.chunk }}.mp4 \
+            --props=projects/ep17-jathara-doll/final.json \
+            --frames=${{ matrix.range }} \
             --gl=swangle \
-            --crf=18 \
-            --timeout=120000 \
-            --muted
+            --concurrency=2
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ep16-chunk-${{ matrix.chunk }}
+          name: ep17-chunk-${{ matrix.chunk }}
           path: out/chunk_${{ matrix.chunk }}.mp4
 
   merge_final:
-    needs: render_chunk
     if: github.event.inputs.mode == 'FullVideo'
+    needs: render_chunks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Auto-unzip Ep16 ZIP
-        run: |
-          ZIP=$(ls -t Ep16_BlockyStudio*.zip 2>/dev/null | head -n 1)
-          if [ -n "$ZIP" ]; then
-            unzip -o "$ZIP" -d .
-          fi
       - uses: actions/download-artifact@v4
         with:
-          pattern: ep16-chunk-*
-          path: out/chunks
-          merge-multiple: true
-      - name: Merge 6 chunks + 100% Copyright-Free Mixed Audio (1080x1920)
+          path: chunks
+
+      - name: Merge 6 chunks into Final Ep17 Short
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          mkdir -p out
           for i in 0 1 2 3 4 5; do
-            echo "file '$(pwd)/out/chunks/chunk_${i}.mp4'" >> out/list.txt
+            echo "file '$PWD/chunks/ep17-chunk-$i/chunk_$i.mp4'" >> concat.txt
           done
-          ffmpeg -y -f concat -safe 0 -i out/list.txt -c copy out/video_only.mp4
-          ffmpeg -y -i out/video_only.mp4 -i public/audio/ep16_mixed_audio.mp3 \
-            -vf "scale=1080:1920:flags=lanczos" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
-            -c:a aac -b:a 128k -shortest out/Ep16_LucklessBunny_Final.mp4
+          ffmpeg -f concat -safe 0 -i concat.txt -c copy out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
+          ls -lh out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Ep16-LucklessBunny-Final-MP4
-          path: out/Ep16_LucklessBunny_Final.mp4
+          name: Ep17_Jathara_1Rs_Doll_FINAL
+          path: out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
