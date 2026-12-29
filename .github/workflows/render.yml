@@ -20,14 +20,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fonts-lohit-telu ffmpeg unzip
 
-      - name: Auto-unzip & Render 4 Clay Style Proof Frames
+      - name: Auto-unzip latest ZIP & Render 4 Style Proof Frames
         run: |
-          if [ -f "ClayDiorama_StyleProof_v1.zip" ]; then
-            unzip -o ClayDiorama_StyleProof_v1.zip -d clay_proof_work
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Unzipping $ZIP_FILE..."
+            rm -rf clay_proof_work
+            unzip -o "$ZIP_FILE" -d clay_proof_work
           fi
           SCRIPT_PATH=$(find . -maxdepth 4 -path "*/scripts/render_clay_proof.mjs" | head -n 1)
           if [ -z "$SCRIPT_PATH" ]; then
-            echo "ERROR: scripts/render_clay_proof.mjs not found! Files in repo:"
+            echo "ERROR: scripts/render_clay_proof.mjs not found!"
             ls -la
             exit 1
           fi
@@ -42,5 +45,5 @@ jobs:
       - name: Upload Clay Style Proof PNGs
         uses: actions/upload-artifact@v4
         with:
-          name: clay-style-proof-v1
+          name: clay-style-proof-latest
           path: proof_out/*.png
