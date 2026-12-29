@@ -1,136 +1,38 @@
-name: Render Ep17 Miniature Diorama
+name: Render Clay Diorama Style Proof (4 Frames)
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Run Storyboard check first, then FullVideo"
-        required: true
-        default: "Storyboard"
-        type: choice
-        options:
-          - Storyboard
-          - FullVideo
 
 jobs:
-  storyboard:
-    if: github.event.inputs.mode == 'Storyboard'
+  render-proof:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Auto-unzip latest Ep17 ZIP
-        run: |
-          ZIP=$(ls -t Ep17_MiniatureDiorama*.zip 2>/dev/null | head -n 1)
-          if [ -n "$ZIP" ]; then
-            echo "Unzipping $ZIP"
-            unzip -o "$ZIP" -d .
-          fi
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
-      - name: Install Telugu font & Chromium deps
+      - name: Install Telugu font + ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y fonts-lohit-telu ffmpeg
-          fc-cache -fv
 
-      - uses: actions/setup-node@v4
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Render 4 Clay Style Proof Frames + 2x2 Sheet
+        run: node scripts/render_clay_proof.mjs
+
+      - name: Upload Clay Style Proof PNGs
+        uses: actions/upload-artifact@v4
         with:
-          node-version: 20
-          cache: npm
-
-      - name: Install deps & build Ep17 spec
-        run: |
-          npm ci
-          python3 scripts/align_ep17_te.py
-          npx tsx scripts/build-video.ts projects/ep17-jathara-doll
-
-      - name: Render 12-frame Ep17 Storyboard Proof
-        run: node scripts/render_ep17_storyboard.mjs
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ep17_Storyboard_Proof
-          path: out/ep17_storyboard.png
-
-  render_chunks:
-    if: github.event.inputs.mode == 'FullVideo'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - chunk: 0
-            range: "0-700"
-          - chunk: 1
-            range: "701-1401"
-          - chunk: 2
-            range: "1402-2102"
-          - chunk: 3
-            range: "2103-2803"
-          - chunk: 4
-            range: "2804-3504"
-          - chunk: 5
-            range: "3505-4205"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Auto-unzip latest Ep17 ZIP
-        run: |
-          ZIP=$(ls -t Ep17_MiniatureDiorama*.zip 2>/dev/null | head -n 1)
-          if [ -n "$ZIP" ]; then
-            unzip -o "$ZIP" -d .
-          fi
-
-      - name: Install Telugu font
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-lohit-telu
-          fc-cache -fv
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install deps & build Ep17 spec
-        run: |
-          npm ci
-          python3 scripts/align_ep17_te.py
-          npx tsx scripts/build-video.ts projects/ep17-jathara-doll
-
-      - name: Render chunk ${{ matrix.chunk }}
-        run: |
-          mkdir -p out
-          npx remotion render src/index.ts Final out/chunk_${{ matrix.chunk }}.mp4 \
-            --props=projects/ep17-jathara-doll/final.json \
-            --frames=${{ matrix.range }} \
-            --gl=swangle \
-            --concurrency=2
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ep17-chunk-${{ matrix.chunk }}
-          path: out/chunk_${{ matrix.chunk }}.mp4
-
-  merge_final:
-    if: github.event.inputs.mode == 'FullVideo'
-    needs: render_chunks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: chunks
-
-      - name: Merge 6 chunks into Final Ep17 Short
-        run: |
-          mkdir -p out
-          for i in 0 1 2 3 4 5; do
-            echo "file '$PWD/chunks/ep17-chunk-$i/chunk_$i.mp4'" >> concat.txt
-          done
-          ffmpeg -f concat -safe 0 -i concat.txt -c copy out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
-          ls -lh out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ep17_Jathara_1Rs_Doll_FINAL
-          path: out/Ep17_Jathara_1Rs_Doll_FINAL.mp4
+          name: clay-style-proof-v1
+          path: |
+            out/clay_style_proof.png
+            out/01_hero_closeup.png
+            out/02_village_jathara_day.png
+            out/03_bedroom_night.png
+            out/04_workshop_lantern.png
