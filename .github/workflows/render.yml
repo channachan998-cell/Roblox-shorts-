@@ -1,49 +1,45 @@
-name: Render Clay Diorama Style Proof (4 Frames)
-
+name: Render Ep17
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "storyboard (12 shots) or full (complete MP4)"
+        required: true
+        default: "storyboard"
+        type: choice
+        options:
+          - storyboard
+          - full
 
 jobs:
-  render-proof:
+  render:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-
-      - name: Install Telugu font + ffmpeg + unzip
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y fonts-lohit-telu ffmpeg unzip
-
-      - name: Auto-unzip latest ZIP & Render 4 Style Proof Frames
+          node-version: 20
+      - name: Install Telugu font, ffmpeg & unzip
+        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip ffmpeg
+      - name: Auto-unzip & Render
         run: |
           ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Unzipping $ZIP_FILE..."
-            rm -rf clay_proof_work
-            unzip -o "$ZIP_FILE" -d clay_proof_work
-          fi
-          SCRIPT_PATH=$(find . -maxdepth 4 -path "*/scripts/render_clay_proof.mjs" | head -n 1)
-          if [ -z "$SCRIPT_PATH" ]; then
-            echo "ERROR: scripts/render_clay_proof.mjs not found!"
-            ls -la
-            exit 1
-          fi
-          WORK_DIR=$(dirname "$(dirname "$SCRIPT_PATH")")
-          echo "Using project directory: $WORK_DIR"
-          cd "$WORK_DIR"
+          if [ -z "$ZIP_FILE" ]; then echo "No ZIP found!"; exit 1; fi
+          echo "Using ZIP: $ZIP_FILE"
+          rm -rf ep17 && mkdir -p ep17
+          unzip -o "$ZIP_FILE" -d ep17
+          cd ep17
           npm install
-          node scripts/render_clay_proof.mjs
-          mkdir -p "$GITHUB_WORKSPACE/proof_out"
-          cp out/*.png "$GITHUB_WORKSPACE/proof_out/"
-
-      - name: Upload Clay Style Proof PNGs
+          if [ "${{ inputs.mode }}" = "storyboard" ]; then
+            node scripts/render_ep17_storyboard.mjs
+          else
+            npx remotion render src/index.ts Final out/ep17_jathara_doll.mp4 --props=projects/ep17-jathara-doll/final.json --gl=swangle
+          fi
+      - name: Upload output
         uses: actions/upload-artifact@v4
         with:
-          name: clay-style-proof-latest
-          path: proof_out/*.png
+          name: ep17-${{ inputs.mode }}
+          path: |
+            ep17/out/ep17_storyboard.png
+            ep17/out/storyboard/*.png
+            ep17/out/ep17_jathara_doll.mp4
