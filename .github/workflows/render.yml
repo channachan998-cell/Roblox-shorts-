@@ -1,121 +1,36 @@
-name: Render Ep17
+name: Aura Reel 2-Still Test
 
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Render mode (full = 8-chunk fast MP4, storyboard = 12-frame check)"
-        required: true
-        default: "full"
-        type: choice
-        options:
-          - full
-          - storyboard
 
 jobs:
-  storyboard:
-    if: ${{ github.event.inputs.mode == 'storyboard' }}
+  test_stills:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install Telugu fonts & ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu ffmpeg unzip
-      - name: Render 12-frame storyboard
+      - name: Install ffmpeg, unzip & Telugu fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg unzip fonts-lohit-telu libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y libasound2
+      - name: Unpack & setup Aura Reel engine
         run: |
-          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
-          rm -rf ep17 && unzip -q "$ZIP_FILE" -d ep17
-          cd ep17
-          npm ci || npm install
-          FRAMES="60 320 560 720 1120 1420 1750 2200 2650 3150 3600 4050"
-          IDX=0
-          for F in $FRAMES; do
-            npx remotion still src/index.ts Final "still_${IDX}.png" \
-              --props="projects/ep17-jathara-doll/final.json" \
-              --frame="$F" --gl=swangle --timeout=240000
-            IDX=$((IDX+1))
-          done
-          ffmpeg -y -i still_%d.png -filter_complex "tile=4x3" storyboard.jpg
+          rm -rf aura_test && unzip -q AuraReel_GHA_2Still_Test.zip -d aura_test
+          cd aura_test/aura-reel/engine
+          node setup.mjs
+      - name: Render 2 test stills (CPU SwiftShader) + measure speed
+        env:
+          SWIFTSHADER: "1"
+          GPU: "1"
+          S: "0.5"
+          Q: "0.8"
+          J: "1"
+        run: |
+          cd aura_test/aura-reel/engine
+          node render.mjs still out/test 1.2 6.9
+          ls -lh out/test/
+          ffmpeg -y -i out/test/01.20.jpg -i out/test/06.90.jpg -filter_complex "hstack=inputs=2" out/aura_test_compare.jpg
       - uses: actions/upload-artifact@v4
         with:
-          name: ep17-storyboard
-          path: ep17/storyboard.jpg
-
-  render_chunks:
-    if: ${{ github.event.inputs.mode == 'full' }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - idx: 0
-            range: "0-525"
-          - idx: 1
-            range: "526-1051"
-          - idx: 2
-            range: "1052-1577"
-          - idx: 3
-            range: "1578-2103"
-          - idx: 4
-            range: "2104-2629"
-          - idx: 5
-            range: "2630-3155"
-          - idx: 6
-            range: "3156-3680"
-          - idx: 7
-            range: "3681-4205"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Install Telugu fonts & unzip
-        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip
-      - name: Render chunk ${{ matrix.idx }} (${{ matrix.range }})
-        run: |
-          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
-          rm -rf ep17 && unzip -q "$ZIP_FILE" -d ep17
-          cd ep17
-          npm ci || npm install
-          npx remotion render src/index.ts Final "chunk_${{ matrix.idx }}.mp4" \
-            --props="projects/ep17-jathara-doll/final.json" \
-            --frames="${{ matrix.range }}" \
-            --muted --gl=swangle --concurrency=1 --timeout=240000
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chunk-${{ matrix.idx }}
-          path: ep17/chunk_${{ matrix.idx }}.mp4
-
-  stitch:
-    if: ${{ github.event.inputs.mode == 'full' }}
-    needs: render_chunks
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install ffmpeg & unzip
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg unzip
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: chunk-*
-          merge-multiple: true
-          path: chunks
-      - name: Stitch 8 chunks + mux Telugu audio
-        run: |
-          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
-          rm -rf ep17 && unzip -q "$ZIP_FILE" -d ep17
-          rm -f list.txt
-          for i in 0 1 2 3 4 5 6 7; do
-            echo "file '$(pwd)/chunks/chunk_${i}.mp4'" >> list.txt
-          done
-          ffmpeg -y -f concat -safe 0 -i list.txt \
-            -i ep17/public/audio/ep17_mixed_audio.mp3 \
-            -c:v copy -c:a aac -b:a 192k -shortest \
-            Ep17_Okka_Rupayi_Chekka_Bomma_FINAL.mp4
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ep17_Okka_Rupayi_Chekka_Bomma_FINAL
-          path: Ep17_Okka_Rupayi_Chekka_Bomma_FINAL.mp4
+          name: aura-2still-test
+          path: aura_test/aura-reel/engine/out/
