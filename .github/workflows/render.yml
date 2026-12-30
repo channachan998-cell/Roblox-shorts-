@@ -3,43 +3,90 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "storyboard (12 shots) or full (complete MP4)"
+        description: "storyboard (12 shots) or full (4-chunk parallel MP4)"
         required: true
-        default: "storyboard"
+        default: "full"
         type: choice
         options:
           - storyboard
           - full
 
 jobs:
-  render:
+  storyboard:
+    if: ${{ inputs.mode == 'storyboard' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install Telugu font, ffmpeg & unzip
-        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip ffmpeg
-      - name: Auto-unzip & Render
-        run: |
-          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
-          if [ -z "$ZIP_FILE" ]; then echo "No ZIP found!"; exit 1; fi
-          echo "Using ZIP: $ZIP_FILE"
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip ffmpeg
+      - run: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
           rm -rf ep17 && mkdir -p ep17
           unzip -o "$ZIP_FILE" -d ep17
-          cd ep17
-          npm install
-          if [ "${{ inputs.mode }}" = "storyboard" ]; then
-            node scripts/render_ep17_storyboard.mjs
-          else
-            npx remotion render src/index.ts Final out/ep17_jathara_doll.mp4 --props=projects/ep17-jathara-doll/final.json --gl=swangle
-          fi
-      - name: Upload output
-        uses: actions/upload-artifact@v4
+          cd ep17 && npm install && node scripts/render_ep17_storyboard.mjs
+      - uses: actions/upload-artifact@v4
         with:
-          name: ep17-${{ inputs.mode }}
+          name: ep17-storyboard
           path: |
             ep17/out/ep17_storyboard.png
             ep17/out/storyboard/*.png
-            ep17/out/ep17_jathara_doll.mp4
+
+  render_chunks:
+    if: ${{ inputs.mode == 'full' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - idx: "0"
+            range: "0-1051"
+          - idx: "1"
+            range: "1052-2103"
+          - idx: "2"
+            range: "2104-3155"
+          - idx: "3"
+            range: "3156-4205"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip ffmpeg
+      - run: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
+          rm -rf ep17 && mkdir -p ep17
+          unzip -o "$ZIP_FILE" -d ep17
+          cd ep17 && npm install
+          npx remotion render src/index.ts Final out/chunk_${{ matrix.idx }}.mp4 \
+            --props=projects/ep17-jathara-doll/final.json \
+            --frames=${{ matrix.range }} --muted --gl=swangle --concurrency=2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ep17-chunk-${{ matrix.idx }}
+          path: ep17/out/chunk_${{ matrix.idx }}.mp4
+
+  stitch:
+    if: ${{ inputs.mode == 'full' }}
+    needs: render_chunks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y unzip ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ep17-chunk-*
+          merge-multiple: true
+          path: chunks
+      - run: |
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
+          mkdir -p ep17 out
+          unzip -o "$ZIP_FILE" "public/audio/ep17_mixed_audio.mp3" -d ep17
+          printf "file '%s/chunks/chunk_%d.mp4'\n" "$PWD" 0 "$PWD" 1 "$PWD" 2 "$PWD" 3 > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -i ep17/public/audio/ep17_mixed_audio.mp3 \
+            -c:v copy -c:a aac -b:a 192k -shortest out/ep17_jathara_doll.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ep17-final-video
+          path: out/ep17_jathara_doll.mp4
