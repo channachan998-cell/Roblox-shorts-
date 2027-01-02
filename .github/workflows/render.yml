@@ -32,15 +32,13 @@ jobs:
 
       - name: Unpack Project
         run: |
-          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          if [ -f "Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip" ]; then
+            ZIP_FILE="Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip"
+          else
+            ZIP_FILE=$(ls -v Ep19_BlockyStudio_Cinema_*.zip 2>/dev/null | tail -n 1)
           fi
+          echo "Unpacking $ZIP_FILE"
+          unzip -o "$ZIP_FILE"
 
       - name: Setup Node & Telugu Fonts
         uses: actions/setup-node@v4
@@ -102,15 +100,13 @@ jobs:
 
       - name: Unpack Project
         run: |
-          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          if [ -f "Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip" ]; then
+            ZIP_FILE="Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip"
+          else
+            ZIP_FILE=$(ls -v Ep19_BlockyStudio_Cinema_*.zip 2>/dev/null | tail -n 1)
           fi
+          echo "Unpacking $ZIP_FILE"
+          unzip -o "$ZIP_FILE"
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -153,15 +149,13 @@ jobs:
 
       - name: Unpack Project
         run: |
-          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
-          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
-            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          if [ -f "Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip" ]; then
+            ZIP_FILE="Ep19_BlockyStudio_Cinema_v6_FinalPolish.zip"
+          else
+            ZIP_FILE=$(ls -v Ep19_BlockyStudio_Cinema_*.zip 2>/dev/null | tail -n 1)
           fi
+          echo "Unpacking $ZIP_FILE"
+          unzip -o "$ZIP_FILE"
 
       - name: Download All 8 Video Chunks
         uses: actions/download-artifact@v4
