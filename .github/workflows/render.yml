@@ -1,129 +1,190 @@
-name: Render Ep18
+name: Ep19 BlockyStudio Three.js Render
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "storyboard = 12-frame check (~4 mins) | full = 12-chunk FULL QUALITY (~35 mins)"
+        description: "Render Mode (Storyboard = 26-shot 3-min check, FullVideo = 8-runner parallel HD MP4)"
         required: true
-        default: "storyboard"
+        default: "Storyboard"
         type: choice
         options:
-          - storyboard
-          - full
+          - Storyboard
+          - FullVideo
+      scale:
+        description: "Render Scale (1 = 720x1280 crisp HD, 1.5 = 1080x1920 Full HD)"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "0.75"
+          - "1"
+          - "1.5"
 
 jobs:
   storyboard:
-    if: ${{ github.event.inputs.mode == 'storyboard' }}
+    if: github.event.inputs.mode == 'Storyboard'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Unpack Project
+        run: |
+          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          fi
+
+      - name: Setup Node & Telugu Fonts
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install Telugu fonts & ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu ffmpeg unzip
-      - name: Render 12-frame storyboard (Ep18)
+
+      - name: Install Dependencies & Chromium
         run: |
-          ZIP_FILE=$(ls -t Ep18*.zip 2>/dev/null | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
-          rm -rf ep18 && unzip -q "$ZIP_FILE" -d ep18
-          cd ep18
-          npm ci || npm install
-          FRAMES="40 140 225 320 445 520 595 655 735 798 870 1035"
-          IDX=0
-          for F in $FRAMES; do
-            npx remotion still src/index.ts Final "still_${IDX}.png" \
-              --props="projects/ep18-punugula-line/final.json" \
-              --frame="$F" --gl=swangle --timeout=240000
-            IDX=$((IDX+1))
-          done
-          ffmpeg -y -i still_%d.png -filter_complex "tile=4x3" storyboard_ep18.jpg
-      - uses: actions/upload-artifact@v4
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-lohit-telu fonts-noto-core fontconfig python3-pil
+          fc-cache -fv
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+
+      - name: Render 26-Shot Storyboard (Three.js + Remotion swangle)
+        run: |
+          mkdir -p out/ep19_board
+          npx remotion render src/index.ts Final out/ep19_board \
+            --props=projects/ep19-marri-chettu/storyboard.json \
+            --sequence --image-format=jpeg \
+            --gl=swangle --concurrency=1 --timeout=120000
+          python3 scripts/board_sheet.py projects/ep19-marri-chettu out/ep19_board out/ep19_storyboard.jpg
+          ls -lh out/ep19_storyboard.jpg
+
+      - name: Upload 26-Shot Storyboard Contact Sheet
+        uses: actions/upload-artifact@v4
         with:
-          name: ep18-storyboard
-          path: ep18/storyboard_ep18.jpg
+          name: Ep19_BlockyStudio_Storyboard
+          path: out/ep19_storyboard.jpg
+          retention-days: 14
 
   render_chunks:
-    if: ${{ github.event.inputs.mode == 'full' }}
+    if: github.event.inputs.mode == 'FullVideo'
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
-          - idx: 0
-            range: "0-101"
-          - idx: 1
-            range: "102-203"
-          - idx: 2
-            range: "204-305"
-          - idx: 3
-            range: "306-407"
-          - idx: 4
-            range: "408-509"
-          - idx: 5
-            range: "510-611"
-          - idx: 6
-            range: "612-713"
-          - idx: 7
-            range: "714-815"
-          - idx: 8
-            range: "816-917"
-          - idx: 9
-            range: "918-1019"
-          - idx: 10
-            range: "1020-1121"
-          - idx: 11
-            range: "1122-1223"
+          - chunk: 1
+            range: "0-535"
+          - chunk: 2
+            range: "536-1071"
+          - chunk: 3
+            range: "1072-1607"
+          - chunk: 4
+            range: "1608-2143"
+          - chunk: 5
+            range: "2144-2679"
+          - chunk: 6
+            range: "2680-3215"
+          - chunk: 7
+            range: "3216-3751"
+          - chunk: 8
+            range: "3752-4284"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Unpack Project
+        run: |
+          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install Telugu fonts & unzip
-        run: sudo apt-get update && sudo apt-get install -y fonts-lohit-telu unzip
-      - name: Render chunk ${{ matrix.idx }} (${{ matrix.range }})
-        run: |
-          ZIP_FILE=$(ls -t Ep18*.zip 2>/dev/null | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
-          rm -rf ep18 && unzip -q "$ZIP_FILE" -d ep18
-          cd ep18
-          npm ci || npm install
-          npx remotion render src/index.ts Final "chunk_${{ matrix.idx }}.mp4" \
-            --props="projects/ep18-punugula-line/final.json" \
-            --frames="${{ matrix.range }}" \
-            --muted --gl=swangle --concurrency=1 --timeout=240000
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ep18-chunk-${{ matrix.idx }}
-          path: ep18/chunk_${{ matrix.idx }}.mp4
 
-  stitch:
-    if: ${{ github.event.inputs.mode == 'full' }}
+      - name: Install Dependencies & Chromium
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-lohit-telu fonts-noto-core fontconfig
+          fc-cache -fv
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+
+      - name: Render Chunk ${{ matrix.chunk }} (Frames ${{ matrix.range }})
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts Final out/chunk_${{ matrix.chunk }}.mp4 \
+            --props=projects/ep19-marri-chettu/final.json \
+            --frames=${{ matrix.range }} \
+            --scale=${{ github.event.inputs.scale }} \
+            --gl=swangle --concurrency=1 --timeout=120000 \
+            --muted --crf=18
+
+      - name: Upload Video Chunk ${{ matrix.chunk }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ep19-chunk-${{ matrix.chunk }}
+          path: out/chunk_${{ matrix.chunk }}.mp4
+          retention-days: 3
+
+  merge_final:
+    if: github.event.inputs.mode == 'FullVideo'
     needs: render_chunks
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - name: Install ffmpeg & unzip
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg unzip
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ep18-chunk-*
-          merge-multiple: true
-          path: chunks
-      - name: Stitch 12 chunks + mux mastered Telugu audio
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+
+      - name: Unpack Project
         run: |
-          ZIP_FILE=$(ls -t Ep18*.zip 2>/dev/null | head -n 1)
-          rm -rf ep18 && unzip -q "$ZIP_FILE" -d ep18
-          rm -f list.txt
-          for i in 0 1 2 3 4 5 6 7 8 9 10 11; do
+          if [ -f "Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v4_BloxxGrade.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v3_ActionUpgraded.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v2.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v2.zip
+          elif [ -f "Ep19_BlockyStudio_Cinema_v1.zip" ]; then
+            unzip -o Ep19_BlockyStudio_Cinema_v1.zip
+          fi
+
+      - name: Download All 8 Video Chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ep19-chunk-*
+          path: chunks
+          merge-multiple: true
+
+      - name: Concat Chunks + Mux Audio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          for i in 1 2 3 4 5 6 7 8; do
             echo "file '$(pwd)/chunks/chunk_${i}.mp4'" >> list.txt
           done
-          ffmpeg -y -f concat -safe 0 -i list.txt \
-            -i ep18/public/audio/ep18_mixed_audio.mp3 \
-            -c:v copy -c:a aac -b:a 192k -shortest \
-            Ep18_Punugula_Line_FINAL.mp4
-      - uses: actions/upload-artifact@v4
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy video_only.mp4
+          ffmpeg -y -i video_only.mp4 -i public/audio/ep19_mixed_audio.mp3 \
+            -c:v copy -c:a aac -b:a 192k -shortest Ep19_MarriChettuDeyyam_Final.mp4
+          ls -lh Ep19_MarriChettuDeyyam_Final.mp4
+
+      - name: Upload Final Episode 19 MP4
+        uses: actions/upload-artifact@v4
         with:
-          name: Ep18_Punugula_Line_FINAL
-          path: Ep18_Punugula_Line_FINAL.mp4
+          name: Ep19_MarriChettuDeyyam_Final_MP4
+          path: Ep19_MarriChettuDeyyam_Final.mp4
+          retention-days: 30
